@@ -34,6 +34,12 @@ Never put a Supabase `sb_secret` or legacy `service_role` key in the browser app
 
 Deploy the repository root with Vercel. Keep the Root Directory setting empty. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for Production, then redeploy.
 
+## Server/channel upgrade
+
+Before deploying the server/channel UI update, make a Supabase backup and run `supabase/server-channel-upgrade.sql` once in the Supabase SQL Editor. This is an additive migration: it adds a `category` column to channels, creates custom-role tables, and installs permission-checking functions for channel management, member removal, leaving a server, and invite rotation. It does not recreate or delete existing servers, channels, messages, profiles, or memberships.
+
+The migration replaces the existing `fin4_channels_create_owner`, `fin4_channels_update_owner`, and `fin4_channels_delete_owner` policies so that the server owner or a member with the relevant custom role permission can manage channels. Review the migration before running it. Do not run it against a different schema without checking table and policy names.
+
 ## Database safety
 
 This project is connected to an existing Supabase database. Do not run `schema.sql`, `upgrade.sql`, or `repair.sql` blindly against it. Some SQL files are historical setup/reference files and may not exactly match the live database. Review every proposed migration against the current schema and RLS policies, and make a database backup before applying changes.
@@ -45,6 +51,10 @@ The live messages table uses `sender_id` as the author column. Do not replace it
 - Email/password sign-up and sign-in
 - Server creation, renaming and deletion
 - Channel creation, renaming and deletion
+- Channel categories
+- Custom server roles with channel/member-management permissions
+- Member role assignment and member removal
+- Leave-server action and invite-code rotation
 - Invite-code joining and invite-link copying
 - Realtime text chat
 - Editing and deleting your own messages
@@ -52,4 +62,4 @@ The live messages table uses `sender_id` as the author column. Do not replace it
 - Message search in the active channel
 - Responsive dark interface
 
-File uploads, direct messages, moderation roles, voice/video calls and profile-image upload are not implemented yet.
+Direct messages, file attachments in chat, voice/video calls, and ownership transfer are not implemented yet.

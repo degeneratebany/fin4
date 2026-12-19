@@ -95,3 +95,32 @@ button:focus-visible, input:focus-visible { outline: 2px solid #a69aff; outline-
 .avatar-upload-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .user-panel .icon-btn[title="Профиль"] { color: #b4aaff; background: #2b2940; }
 @media (max-width: 420px) { .profile-avatar-editor { align-items: flex-start; } .profile-editor-avatar { width: 64px; height: 64px; } }
+
+/* FIN4 server and channel management */
+.channel-category { margin: 0 0 12px; }
+.channel-category-title { display:flex; align-items:center; justify-content:space-between; padding: 13px 9px 5px 11px; color:#7e8597; font-size:9px; font-weight:800; letter-spacing:1px; }
+.channel-category-title button { display:grid; place-items:center; width:21px; height:21px; border-radius:6px; background:transparent; color:#858ca0; }
+.channel-category-title button:hover { background:#2b2e3b; color:#fff; }
+.member-managed { min-width:0; gap:7px; }
+.member-details { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
+.member-details span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.member-details small { font-size:9px; color:#82899b; }
+.member-owner-icon { color:#d5b66b; flex-shrink:0; }
+.member-role-select { max-width:76px; min-width:0; padding:4px 3px; border:1px solid #383d4b; border-radius:6px; background:#20232d; color:#aeb4c5; font-size:8px; }
+.member-kick { display:grid; place-items:center; width:24px; height:25px; flex-shrink:0; border-radius:6px; background:transparent; color:#8d94a6; }
+.member-kick:hover { background:#402832; color:#ff8997; }
+.side-action-danger { color:#e58b98; }
+.side-action-danger:hover { background:#3a252e; color:#ffadb6; }
+.roles-manager { display:flex; flex-direction:column; gap:8px; }
+.role-row { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid #343847; border-radius:10px; background:#20232d; }
+.role-color { width:11px; height:11px; border-radius:50%; flex-shrink:0; box-shadow:0 0 0 3px #ffffff0b; }
+.role-row-info { display:flex; flex:1; min-width:0; flex-direction:column; gap:4px; }
+.role-row-info strong { color:#ececf4; font-size:11px; }
+.role-row-info small { color:#858da0; font-size:9px; }
+.role-color-label { display:flex; align-items:center; justify-content:space-between; }
+.role-color-label input { width:48px; height:30px; padding:2px; border:1px solid #3b4050; border-radius:7px; background:#20232d; }
+.permission-options { display:flex; flex-direction:column; gap:11px; padding:12px; border:1px solid #343847; border-radius:10px; background:#20232d; }
+.permission-options label { display:flex; align-items:center; gap:9px; color:#c6cad5; font-size:11px; }
+.permission-options input { accent-color:#8b80ff; }
+@media(max-width:1100px) { .member-role-select { max-width:68px; } }
+@media(max-width:850px) { .member-role-select { max-width:78px; } }
