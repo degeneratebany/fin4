@@ -1,36 +1,41 @@
 # fin4
 
-Discord-подобный чат на React + Vite + Supabase.
+A Discord-inspired chat app built with React, Vite and Supabase.
 
-## Что уже реализовано
-- Регистрация и вход через Supabase Auth.
-- Создание серверов и каналов.
-- Просмотр участников сервера.
-- Сообщения в реальном времени.
-- Поиск по загруженным сообщениям текущего канала.
-- Редактирование и удаление собственных сообщений.
-- Переименование и удаление своих серверов и каналов.
-- Вступление по коду приглашения.
-- Изменение отображаемого имени профиля.
-- Адаптивная тёмная тема.
+## Configure
 
-## Подключение
-1. Распакуй архив.
-2. В корне проекта создай `.env` на основе `.env.example`.
-3. Укажи `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY` (только Publishable/anon key, НЕ secret key).
-4. В Supabase → SQL Editor запусти `supabase/upgrade.sql` целиком один раз.
-5. Установи зависимости: `npm install`.
-6. Локальный запуск: `npm run dev`.
-7. Для проверки сборки: `npm run build`.
+Create `.env` from `.env.example` and set:
 
-## Vercel
-- Root Directory: пустое поле (корень репозитория).
-- Build Command: `npm run build`.
-- Output Directory: `dist`.
-- Environment Variables (Production): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
-- После добавления переменных сделай Redeploy.
+- `VITE_SUPABASE_URL`: your Supabase project URL
+- `VITE_SUPABASE_ANON_KEY`: your Supabase Publishable key (or legacy anon key)
 
-## Важно
-`upgrade.sql` не удаляет таблицы или строки, но пересоздаёт RLS-политики пяти таблиц приложения (`profiles`, `servers`, `server_members`, `channels`, `messages`). Запускай его только в проекте fin4. Существующий триггер `server_owner_membership` должен оставаться включённым: он автоматически добавляет создателя в `server_members`.
+Never put a `service_role` or `sb_secret` key in this project.
 
-Вступление по приглашению реализовано через RPC `join_server_by_invite`, чтобы клиент не мог напрямую добавлять себя в произвольные серверы.
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+## Deploy
+
+Push the project files to the GitHub repository connected to Vercel. Keep the Vercel root directory empty. Set the two environment variables above for Production and redeploy.
+
+## Existing database repair
+
+This project uses the existing database schema, including `messages.sender_id` (not `messages.user_id`). Run `supabase/repair.sql` once in Supabase SQL Editor before deploying this version. It adds the owner policies required for server/channel management, message policies using `sender_id`, profile update permission, and the invite-join RPC. It does not drop tables or delete existing rows.
+
+## Features
+
+- Email/password sign-up and sign-in
+- Server creation, renaming and deletion
+- Channel creation, renaming and deletion
+- Invite-code joining and invite-link copying
+- Realtime chat using `messages.sender_id`
+- Editing and deleting your own messages
+- Member list and profile display-name editing
+- Message search within the active channel
+- Responsive dark interface with custom dialogs and clear operation feedback
+
+Some advanced features (file uploads, voice/video calls, direct messages, moderation roles) are not included yet.

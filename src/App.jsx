@@ -1,20 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Hash, Plus, LogOut, MessageSquare, Send, RefreshCw, Copy, Users,
-  Settings, Trash2, Pencil, Search, X, Menu, Check, UserRound, Link2,
-  ChevronDown, Shield, Radio
+  Settings2, Trash2, Pencil, X, Check, ChevronDown, Compass, Search,
+  Menu, Shield, Sparkles, ArrowRight, Server, MoreHorizontal
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './supabase';
 
-function Notice({ children, kind = 'info' }) {
-  if (!children) return null;
-  return <div className={`notice ${kind}`} role="status">{children}</div>;
+const fallbackName = (user) => user?.user_metadata?.username || user?.email?.split('@')[0] || 'Пользователь';
+const initials = (value = '?') => String(value).trim().slice(0, 2).toUpperCase() || '?';
+
+function Notice({ notice, onClose }) {
+  if (!notice) return null;
+  return <div className={`toast ${notice.kind || 'info'}`} role="status">
+    <span>{notice.text}</span><button aria-label="Закрыть уведомление" onClick={onClose}><X size={15}/></button>
+  </div>;
 }
 
-const displayName = user =>
-  user?.user_metadata?.username || user?.email?.split('@')[0] || 'Участник';
-
-const initials = value => (value || 'u').trim().slice(0, 2).toUpperCase();
+function Modal({ title, children, onClose }) {
+  useEffect(() => {
+    const onKey = (event) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <section className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <header className="modal-head"><div><span className="eyebrow">FIN4 WORKSPACE</span><h2>{title}</h2></div><button className="icon-btn" onClick={onClose} aria-label="Закрыть"><X size={18}/></button></header>
+      {children}
+    </section>
+  </div>;
+}
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -23,30 +37,29 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
-  const [notice, setNotice] = useState('');
-  const [noticeKind, setNoticeKind] = useState('info');
   const [servers, setServers] = useState([]);
   const [channels, setChannels] = useState([]);
   const [activeServer, setActiveServer] = useState(null);
   const [activeChannel, setActiveChannel] = useState(null);
   const [messages, setMessages] = useState([]);
   const [profiles, setProfiles] = useState({});
+  const [members, setMembers] = useState([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [members, setMembers] = useState([]);
+  const [notice, setNotice] = useState(null);
+  const [modal, setModal] = useState(null);
+  const [modalValue, setModalValue] = useState('');
   const [showMembers, setShowMembers] = useState(true);
   const [search, setSearch] = useState('');
-  const [editingMessage, setEditingMessage] = useState(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
-  const [showServerMenu, setShowServerMenu] = useState(false);
   const bottomRef = useRef(null);
   const currentUser = session?.user;
+  const displayName = profiles[currentUser?.id]?.username || fallbackName(currentUser);
 
-  const flash = (message, kind = 'info') => {
-    setNotice(message);
-    setNoticeKind(kind);
+  const flash = (text, kind = 'info') => {
+    setNotice({ text, kind });
     window.clearTimeout(flash.timer);
-    flash.timer = window.setTimeout(() => setNotice(''), 4500);
+    flash.timer = window.setTimeout(() => setNotice(null), 4200);
   };
 
   useEffect(() => {
@@ -65,43 +78,39 @@ export default function App() {
   useEffect(() => {
     if (!session?.user) {
       setServers([]); setChannels([]); setMessages([]); setMembers([]);
-      setActiveServer(null); setActiveChannel(null);
-      return;
+      setActiveServer(null); setActiveChannel(null); return;
     }
-    initializeProfileAndServers();
+    initialize();
   }, [session?.user?.id]);
 
-  async function initializeProfileAndServers() {
+  async function initialize() {
     try {
       const user = session.user;
-      const name = displayName(user).trim();
-      const { error } = await supabase.from('profiles').upsert(
-        { id: user.id, username: name }, { onConflict: 'id', ignoreDuplicates: true }
-      );
-      if (error) throw error;
+      const name = fallbackName(user).trim().slice(0, 32) || 'Пользователь';
+      const { data: existing, error: readError } = await supabase.from('profiles').select('id,username,avatar_url').eq('id', user.id).maybeSingle();
+      if (readError) throw readError;
+      if (!existing) {
+        const { error } = await supabase.from('profiles').insert({ id: user.id, username: name });
+        if (error && error.code !== '23505') throw error;
+      }
+      setProfiles((previous) => ({ ...previous, [user.id]: existing || { id: user.id, username: name } }));
       await loadServers();
-    } catch (e) { flash(e.message, 'error'); }
+    } catch (error) { flash(error.message || 'Не удалось загрузить аккаунт.', 'error'); }
   }
 
   async function loadServers(preferredId = null) {
-    const { data, error } = await supabase.from('servers')
-      .select('id,name,owner_id,invite_code,created_at').order('created_at', { ascending: true });
+    const { data, error } = await supabase.from('servers').select('id,name,owner_id,invite_code,created_at').order('created_at', { ascending: true });
     if (error) throw error;
     const rows = data || [];
     setServers(rows);
-    const next = rows.find(s => s.id === preferredId)
-      || rows.find(s => s.id === activeServer?.id) || rows[0] || null;
-    if (next) await selectServer(next);
-    else {
-      setActiveServer(null); setActiveChannel(null); setChannels([]); setMessages([]); setMembers([]);
-    }
+    const next = rows.find((item) => item.id === preferredId) || rows.find((item) => item.id === activeServer?.id) || rows[0] || null;
+    if (next) await selectServer(next, rows);
+    else { setActiveServer(null); setActiveChannel(null); setChannels([]); setMessages([]); setMembers([]); }
   }
 
-  async function selectServer(server) {
-    setActiveServer(server); setActiveChannel(null); setMessages([]); setChannels([]); setMembers([]);
-    setMobileSidebar(false);
-    const { data, error } = await supabase.from('channels').select('*')
-      .eq('server_id', server.id).order('created_at', { ascending: true });
+  async function selectServer(server, serverRows) {
+    setActiveServer(server); setActiveChannel(null); setMessages([]); setDraft('');
+    const { data, error } = await supabase.from('channels').select('id,server_id,name,created_at').eq('server_id', server.id).order('created_at');
     if (error) { flash(error.message, 'error'); return; }
     setChannels(data || []);
     await loadMembers(server.id);
@@ -109,65 +118,61 @@ export default function App() {
   }
 
   async function selectChannel(channel, serverId = activeServer?.id) {
-    setActiveChannel(channel); setEditingMessage(null); setMobileSidebar(false);
-    const { data, error } = await supabase.from('messages').select('*')
-      .eq('channel_id', channel.id).order('created_at', { ascending: true }).limit(300);
+    setActiveChannel(channel); setDraft('');
+    const { data, error } = await supabase.from('messages').select('id,channel_id,sender_id,content,created_at').eq('channel_id', channel.id).order('created_at', { ascending: true }).limit(300);
     if (error) { flash(error.message, 'error'); return; }
-    await attachProfiles(data || []);
-    setMessages(data || []);
+    const rows = data || [];
+    setMessages(rows);
+    await attachProfiles(rows);
     if (serverId) await loadMembers(serverId);
+  }
+
+  async function attachProfiles(rows) {
+    const ids = [...new Set(rows.map((message) => message.sender_id).filter(Boolean))];
+    if (!ids.length) return;
+    const { data, error } = await supabase.from('profiles').select('id,username,avatar_url').in('id', ids);
+    if (error) return;
+    setProfiles((previous) => ({ ...previous, ...Object.fromEntries((data || []).map((person) => [person.id, person])) }));
   }
 
   async function loadMembers(serverId) {
     if (!serverId) return;
-    const { data, error } = await supabase.from('server_members')
-      .select('user_id').eq('server_id', serverId);
+    const { data, error } = await supabase.from('server_members').select('user_id').eq('server_id', serverId);
     if (error) { setMembers([]); return; }
-    const ids = [...new Set((data || []).map(x => x.user_id))];
+    const ids = [...new Set((data || []).map((row) => row.user_id).filter(Boolean))];
     if (!ids.length) { setMembers([]); return; }
-    const { data: people, error: profileError } = await supabase.from('profiles')
-      .select('id,username').in('id', ids);
-    if (profileError) return;
-    const list = people || [];
-    setMembers(list);
-    setProfiles(prev => ({ ...prev, ...Object.fromEntries(list.map(p => [p.id, p.username])) }));
-  }
-
-  async function attachProfiles(rows) {
-    const ids = [...new Set(rows.map(m => m.user_id).filter(Boolean))];
-    if (!ids.length) return;
-    const { data } = await supabase.from('profiles').select('id,username').in('id', ids);
-    if (data) setProfiles(prev => ({ ...prev, ...Object.fromEntries(data.map(p => [p.id, p.username])) }));
+    const { data: people, error: profileError } = await supabase.from('profiles').select('id,username,avatar_url').in('id', ids);
+    if (profileError) { setMembers(ids.map((id) => ({ id, username: 'Участник' }))); return; }
+    setMembers(people || []);
+    setProfiles((previous) => ({ ...previous, ...Object.fromEntries((people || []).map((person) => [person.id, person])) }));
   }
 
   useEffect(() => {
     if (!activeChannel || !session) return;
     const channelId = activeChannel.id;
-    const channel = supabase.channel(`fin4-messages-${channelId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `channel_id=eq.${channelId}` }, payload => {
+    const subscription = supabase.channel(`fin4-messages-${channelId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `channel_id=eq.${channelId}` }, async (payload) => {
         if (payload.eventType === 'INSERT') {
-          attachProfiles([payload.new]);
-          setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
+          const row = payload.new;
+          setMessages((previous) => previous.some((item) => item.id === row.id) ? previous : [...previous, row]);
+          await attachProfiles([row]);
         } else if (payload.eventType === 'UPDATE') {
-          setMessages(prev => prev.map(m => m.id === payload.new.id ? payload.new : m));
+          setMessages((previous) => previous.map((item) => item.id === payload.new.id ? payload.new : item));
         } else if (payload.eventType === 'DELETE') {
-          setMessages(prev => prev.filter(m => m.id !== payload.old.id));
+          setMessages((previous) => previous.filter((item) => item.id !== payload.old.id));
         }
       }).subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { supabase.removeChannel(subscription); };
   }, [activeChannel?.id, session?.user?.id]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  async function submitAuth(e) {
-    e.preventDefault(); setBusy(true); setNotice('');
+  async function submitAuth(event) {
+    event.preventDefault(); setBusy(true);
     try {
       if (mode === 'signup') {
-        if (username.trim().length < 2) throw new Error('Имя должно быть не короче двух символов.');
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(), password,
-          options: { data: { username: username.trim() } }
-        });
+        if (username.trim().length < 2) throw new Error('Имя должно содержать минимум 2 символа.');
+        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { username: username.trim() } } });
         if (error) throw error;
         if (!data.session) flash('Аккаунт создан. Подтверди почту, затем войди.', 'success');
         else flash('Аккаунт создан!', 'success');
@@ -175,261 +180,153 @@ export default function App() {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       }
-    } catch (e) { flash(e.message, 'error'); }
+    } catch (error) { flash(error.message, 'error'); }
     finally { setBusy(false); }
   }
 
-  async function createServer() {
-    const name = window.prompt('Название нового сервера');
-    if (!name?.trim() || !currentUser) return;
+  function openModal(type, value = '') { setModal(type); setModalValue(value); }
+  function closeModal() { if (!busy) setModal(null); }
+
+  async function submitModal(event) {
+    event.preventDefault();
+    const value = modalValue.trim();
+    if (!value && modal !== 'deleteServer' && modal !== 'deleteChannel') return;
     setBusy(true);
     try {
-      // Не запрашиваем SELECT в том же INSERT: это разделяет проверку INSERT и чтение по RLS.
-      const { error } = await supabase.from('servers').insert({ name: name.trim(), owner_id: currentUser.id });
-      if (error) throw error;
-      const { data, error: readError } = await supabase.from('servers')
-        .select('id,name,owner_id,invite_code,created_at').eq('owner_id', currentUser.id)
-        .order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (readError) throw readError;
-      if (!data) throw new Error('Сервер создан, но не отображается. Проверь SELECT-политику servers.');
-      const { error: channelError } = await supabase.from('channels')
-        .insert({ server_id: data.id, name: 'общий' });
-      if (channelError) throw channelError;
-      await loadServers(data.id);
-      flash('Сервер создан. Добро пожаловать!', 'success');
-    } catch (e) { flash(e.message, 'error'); }
+      if (modal === 'createServer') {
+        const { data, error } = await supabase.from('servers').insert({ name: value, owner_id: currentUser.id }).select('id,name,owner_id,invite_code,created_at').single();
+        if (error) throw error;
+        const { error: channelError } = await supabase.from('channels').insert({ server_id: data.id, name: 'общий' });
+        if (channelError) {
+          await supabase.from('servers').delete().eq('id', data.id);
+          throw new Error(`Сервер создан, но стартовый канал не создался: ${channelError.message}`);
+        }
+        setModal(null); await loadServers(data.id); flash('Сервер создан. Добро пожаловать!', 'success');
+      } else if (modal === 'renameServer') {
+        const { data, error } = await supabase.from('servers').update({ name: value }).eq('id', activeServer.id).select('id,name,owner_id,invite_code,created_at').maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('Сервер не изменён. Проверь права владельца.');
+        setServers((previous) => previous.map((item) => item.id === data.id ? data : item)); setActiveServer(data); setModal(null); flash('Название сервера обновлено.', 'success');
+      } else if (modal === 'deleteServer') {
+        const id = activeServer.id;
+        const { data, error } = await supabase.from('servers').delete().eq('id', id).select('id');
+        if (error) throw error;
+        if (!data?.length) throw new Error('База не подтвердила удаление. Возможно, у тебя нет прав владельца.');
+        const remaining = servers.filter((item) => item.id !== id);
+        setServers(remaining); setActiveServer(null); setActiveChannel(null); setChannels([]); setMessages([]); setMembers([]); setModal(null);
+        if (remaining.length) await selectServer(remaining[0], remaining);
+        flash('Сервер действительно удалён.', 'success');
+      } else if (modal === 'createChannel') {
+        const clean = value.toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 50) || 'новый-канал';
+        const { data, error } = await supabase.from('channels').insert({ server_id: activeServer.id, name: clean }).select('id,server_id,name,created_at').single();
+        if (error) throw error;
+        setChannels((previous) => [...previous, data]); setModal(null); await selectChannel(data); flash('Канал создан.', 'success');
+      } else if (modal === 'renameChannel') {
+        const clean = value.toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 50);
+        if (!clean) throw new Error('Введи корректное название канала.');
+        const { data, error } = await supabase.from('channels').update({ name: clean }).eq('id', activeChannel.id).select('id,server_id,name,created_at').maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('Канал не изменён. Проверь права владельца.');
+        setChannels((previous) => previous.map((item) => item.id === data.id ? data : item)); setActiveChannel(data); setModal(null); flash('Канал переименован.', 'success');
+      } else if (modal === 'deleteChannel') {
+        const id = activeChannel.id;
+        const { data, error } = await supabase.from('channels').delete().eq('id', id).select('id');
+        if (error) throw error;
+        if (!data?.length) throw new Error('Канал не удалён. Проверь права владельца.');
+        const remaining = channels.filter((item) => item.id !== id);
+        setChannels(remaining); setActiveChannel(null); setMessages([]); setModal(null);
+        if (remaining.length) await selectChannel(remaining[0]);
+        flash('Канал удалён.', 'success');
+      } else if (modal === 'joinServer') {
+        const { data, error } = await supabase.rpc('join_server_by_invite', { invite_code_input: value });
+        if (error) throw error;
+        const joined = Array.isArray(data) ? data[0] : data;
+        if (!joined?.id) throw new Error('Не удалось найти сервер по этому приглашению.');
+        setModal(null); await loadServers(joined.id); flash('Ты вступил в сервер!', 'success');
+      } else if (modal === 'editProfile') {
+        if (value.length < 2) throw new Error('Имя должно содержать минимум 2 символа.');
+        const { error } = await supabase.from('profiles').update({ username: value.slice(0, 32) }).eq('id', currentUser.id);
+        if (error) throw error;
+        setProfiles((previous) => ({ ...previous, [currentUser.id]: { ...(previous[currentUser.id] || {}), id: currentUser.id, username: value.slice(0, 32) } }));
+        flash('Профиль обновлён.', 'success'); setModal(null); await loadMembers(activeServer?.id);
+      }
+    } catch (error) { flash(error.message || 'Операция не выполнена.', 'error'); }
     finally { setBusy(false); }
   }
 
-  async function renameServer() {
-    if (!activeServer || activeServer.owner_id !== currentUser?.id) return;
-    const name = window.prompt('Новое название сервера', activeServer.name);
-    if (!name?.trim() || name.trim() === activeServer.name) return;
-    const { error } = await supabase.from('servers').update({ name: name.trim() }).eq('id', activeServer.id);
-    if (error) return flash(error.message, 'error');
-    await loadServers(activeServer.id); flash('Название сервера изменено.', 'success');
-  }
-
-  async function deleteServer() {
-    if (!activeServer || activeServer.owner_id !== currentUser?.id) return;
-    if (!window.confirm(`Удалить сервер «${activeServer.name}» вместе со всеми каналами и сообщениями?`)) return;
-    const id = activeServer.id;
-    const { error } = await supabase.from('servers').delete().eq('id', id);
-    if (error) return flash(error.message, 'error');
-    setShowServerMenu(false); await loadServers(); flash('Сервер удалён.', 'success');
-  }
-
-  async function createChannel() {
-    if (!activeServer) return flash('Сначала выбери сервер.');
-    const name = window.prompt('Название канала');
-    if (!name?.trim()) return;
-    const clean = name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '');
-    const { data, error } = await supabase.from('channels')
-      .insert({ server_id: activeServer.id, name: clean || 'новый-канал' }).select().single();
-    if (error) return flash(error.message, 'error');
-    setChannels(prev => [...prev, data]); await selectChannel(data);
-    flash('Канал создан.', 'success');
-  }
-
-  async function renameChannel(channel) {
-    const name = window.prompt('Новое название канала', channel.name);
-    if (!name?.trim() || name.trim() === channel.name) return;
-    const clean = name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '');
-    const { data, error } = await supabase.from('channels').update({ name: clean || channel.name })
-      .eq('id', channel.id).select().single();
-    if (error) return flash(error.message, 'error');
-    setChannels(prev => prev.map(c => c.id === channel.id ? data : c));
-    if (activeChannel?.id === channel.id) setActiveChannel(data);
-    flash('Канал переименован.', 'success');
-  }
-
-  async function deleteChannel(channel) {
-    if (!window.confirm(`Удалить канал #${channel.name} и все его сообщения?`)) return;
-    const { error } = await supabase.from('channels').delete().eq('id', channel.id);
-    if (error) return flash(error.message, 'error');
-    const next = channels.filter(c => c.id !== channel.id);
-    setChannels(next);
-    if (activeChannel?.id === channel.id) {
-      setActiveChannel(null); setMessages([]);
-      if (next[0]) await selectChannel(next[0]);
-    }
-    flash('Канал удалён.', 'success');
-  }
-
-  async function sendMessage(e) {
-    e.preventDefault();
+  async function sendMessage(event) {
+    event.preventDefault();
     const content = draft.trim();
     if (!content || !activeChannel || busy) return;
     setBusy(true); setDraft('');
     try {
-      const { data, error } = await supabase.from('messages').insert({
-        channel_id: activeChannel.id, user_id: currentUser.id, content
-      }).select().single();
+      const { data, error } = await supabase.from('messages').insert({ channel_id: activeChannel.id, sender_id: currentUser.id, content }).select('id,channel_id,sender_id,content,created_at').single();
       if (error) throw error;
-      setMessages(prev => prev.some(m => m.id === data.id) ? prev : [...prev, data]);
-      setProfiles(prev => ({ ...prev, [currentUser.id]: displayName(currentUser) }));
-    } catch (e) { setDraft(content); flash(e.message, 'error'); }
+      setMessages((previous) => previous.some((item) => item.id === data.id) ? previous : [...previous, data]);
+      setProfiles((previous) => ({ ...previous, [currentUser.id]: previous[currentUser.id] || { id: currentUser.id, username: displayName } }));
+    } catch (error) { setDraft(content); flash(error.message, 'error'); }
     finally { setBusy(false); }
-  }
-
-  async function saveMessage(messageId, content) {
-    const { data, error } = await supabase.from('messages').update({ content }).eq('id', messageId).select().single();
-    if (error) return flash(error.message, 'error');
-    setMessages(prev => prev.map(m => m.id === messageId ? data : m));
-    setEditingMessage(null); flash('Сообщение изменено.', 'success');
   }
 
   async function deleteMessage(message) {
     if (!window.confirm('Удалить это сообщение?')) return;
-    const { error } = await supabase.from('messages').delete().eq('id', message.id);
+    const { data, error } = await supabase.from('messages').delete().eq('id', message.id).eq('sender_id', currentUser.id).select('id');
     if (error) return flash(error.message, 'error');
-    setMessages(prev => prev.filter(m => m.id !== message.id));
+    if (!data?.length) return flash('Сообщение не удалено. Проверь политику удаления.', 'error');
+    setMessages((previous) => previous.filter((item) => item.id !== message.id));
+    flash('Сообщение удалено.', 'success');
   }
 
-  async function joinServer() {
-    const code = window.prompt('Вставь код приглашения');
-    if (!code?.trim()) return;
-    setBusy(true);
-    try {
-      const { data, error } = await supabase.rpc('join_server_by_invite', { invite_code_input: code.trim() });
-      if (error) throw error;
-      const joined = Array.isArray(data) ? data[0] : data;
-      if (!joined?.id) throw new Error('Приглашение не найдено или недействительно.');
-      await loadServers(joined.id); flash(`Ты присоединился к «${joined.name}»!`, 'success');
-    } catch (e) { flash(e.message, 'error'); }
-    finally { setBusy(false); }
+  async function editMessage(message) {
+    const next = window.prompt('Измени сообщение', message.content);
+    if (next === null || !next.trim()) return;
+    const { data, error } = await supabase.from('messages').update({ content: next.trim() }).eq('id', message.id).eq('sender_id', currentUser.id).select('id,channel_id,sender_id,content,created_at').maybeSingle();
+    if (error) return flash(error.message, 'error');
+    if (!data) return flash('Сообщение не изменено. Проверь политику обновления.', 'error');
+    setMessages((previous) => previous.map((item) => item.id === data.id ? data : item));
+    flash('Сообщение обновлено.', 'success');
   }
 
   async function copyInvite() {
     if (!activeServer?.invite_code) return;
-    try {
-      await navigator.clipboard.writeText(activeServer.invite_code);
-      flash('Код приглашения скопирован.', 'success');
-    } catch { flash(`Код приглашения: ${activeServer.invite_code}`, 'info'); }
+    const link = `${window.location.origin}/?invite=${activeServer.invite_code}`;
+    try { await navigator.clipboard.writeText(link); flash('Ссылка-приглашение скопирована.', 'success'); }
+    catch { flash(`Код приглашения: ${activeServer.invite_code}`, 'info'); }
   }
 
-  async function editProfile() {
-    const name = window.prompt('Как тебя показывать в fin4?', displayName(currentUser));
-    if (!name?.trim() || name.trim().length < 2) return;
-    const { error } = await supabase.from('profiles').upsert({ id: currentUser.id, username: name.trim() });
-    if (error) return flash(error.message, 'error');
-    const { error: authError } = await supabase.auth.updateUser({ data: { username: name.trim() } });
-    if (authError) return flash(authError.message, 'error');
-    setProfiles(prev => ({ ...prev, [currentUser.id]: name.trim() }));
-    if (activeServer) await loadMembers(activeServer.id);
-    flash('Профиль обновлён.', 'success');
-  }
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('invite');
+    if (code && session?.user) { openModal('joinServer', code); }
+  }, [session?.user?.id]);
 
   const filteredMessages = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return q ? messages.filter(m => (m.content || '').toLowerCase().includes(q)) : messages;
+    const query = search.trim().toLowerCase();
+    return query ? messages.filter((message) => message.content.toLowerCase().includes(query)) : messages;
   }, [messages, search]);
 
-  if (!isSupabaseConfigured) return <div className="setup-screen">
-    <div className="brand">fin4<span>.</span></div><h1>Подключи Supabase</h1>
-    <p>Создай файл <code>.env</code> в корне проекта. Нужен только Project URL и Publishable key. Secret key не вставляй.</p>
-    <pre>VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co{'\n'}VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY</pre>
-  </div>;
-  if (loading) return <div className="loading"><div className="brand">fin4<span>.</span></div><p>Загружаем твои пространства…</p></div>;
+  const modalTitles = { createServer: 'Создать сервер', renameServer: 'Переименовать сервер', deleteServer: 'Удалить сервер?', createChannel: 'Новый канал', renameChannel: 'Переименовать канал', deleteChannel: 'Удалить канал?', joinServer: 'Присоединиться к серверу', editProfile: 'Настроить профиль' };
+  const modalPrompts = { createServer: 'Например, Моя команда', renameServer: 'Новое название сервера', createChannel: 'например, обсуждения', renameChannel: 'Новое название канала', joinServer: 'Вставь код приглашения', editProfile: 'Твоё отображаемое имя' };
+  const modalDestructive = modal === 'deleteServer' || modal === 'deleteChannel';
 
-  if (!session) return <main className="auth-page">
-    <div className="auth-brand"><div className="brand">fin4<span>.</span></div><p>Твоя связь. Твои пространства.</p></div>
-    <form className="auth-card" onSubmit={submitAuth}>
-      <div className="eyebrow">WELCOME TO FIN4</div>
-      <h1>{mode === 'login' ? 'С возвращением!' : 'Создать аккаунт'}</h1>
-      <p className="muted">{mode === 'login' ? 'Продолжай общение там, где остановился.' : 'Зарегистрируйся и создай своё пространство.'}</p>
-      {mode === 'signup' && <label>ИМЯ ПОЛЬЗОВАТЕЛЯ<input value={username} onChange={e => setUsername(e.target.value)} minLength={2} required placeholder="Например, neon" /></label>}
-      <label>EMAIL<input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@example.com" /></label>
-      <label>ПАРОЛЬ<input type="password" value={password} onChange={e => setPassword(e.target.value)} minLength={6} required placeholder="Минимум 6 символов" /></label>
-      <button className="primary full" disabled={busy}>{busy ? 'Подожди…' : mode === 'login' ? 'Войти в fin4' : 'Зарегистрироваться'}</button>
-      <button type="button" className="link-button" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
-        {mode === 'login' ? 'Нет аккаунта? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}
-      </button>
-      <Notice kind={noticeKind}>{notice}</Notice>
-    </form>
-    <div className="auth-foot">fin4 · твой уголок в сети</div>
-  </main>;
+  if (!isSupabaseConfigured) return <div className="setup-screen"><div className="brand">fin4<span>.</span></div><h1>Подключи Supabase</h1><p>Создай файл <code>.env</code> в корне проекта и добавь URL проекта и Publishable key. Секретный ключ не используй.</p><pre>VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co{'\n'}VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY</pre></div>;
+  if (loading) return <div className="loading-screen"><div className="brand">fin4<span>.</span></div><div className="loader"/><p>Поднимаем твои пространства…</p></div>;
+
+  if (!session) return <main className="auth-page"><div className="auth-glow glow-one"/><div className="auth-glow glow-two"/><section className="auth-layout"><div className="auth-intro"><div className="brand">fin4<span>.</span></div><div className="eyebrow">YOUR SPACE. YOUR PEOPLE.</div><h1>Место, где<br/><span>сходятся свои.</span></h1><p>Создавай пространства, собирай людей и общайся без лишнего шума.</p><div className="auth-feature"><span><MessageSquare size={17}/></span> Общение в реальном времени</div><div className="auth-feature"><span><Shield size={17}/></span> Твои серверы и сообщества</div></div><form className="auth-card" onSubmit={submitAuth}><div className="auth-card-top"><span className="eyebrow">НАЧНИ ЗДЕСЬ</span><div className="auth-tabs"><button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Войти</button><button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Регистрация</button></div></div><h2>{mode === 'login' ? 'С возвращением' : 'Создай аккаунт'}</h2><p className="muted">{mode === 'login' ? 'Продолжим с того места, где остановились.' : 'Пара деталей, и ты внутри.'}</p>{mode === 'signup' && <label>Имя пользователя<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={2} maxLength={32} required placeholder="Например, neon"/></label>}<label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" autoComplete="email"/></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required placeholder="Минимум 6 символов" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}/></label><button className="btn btn-primary btn-wide" disabled={busy}>{busy ? 'Секунду…' : mode === 'login' ? 'Войти в fin4' : 'Создать аккаунт'}<ArrowRight size={17}/></button><div className="auth-note">Продолжая, ты создаёшь своё пространство в fin4.</div></form></section><div className="auth-footer">fin4 © 2026 <span>Сделано для общения.</span></div><Notice notice={notice} onClose={() => setNotice(null)}/></main>;
 
   return <div className="app-shell">
-    <header className="topbar">
-      <div className="brand small">fin4<span>.</span></div>
-      <div className="top-right"><span className="online-dot"/><span className="top-username">{displayName(currentUser)}</span>
-        <button className="icon-btn" title="Редактировать профиль" onClick={editProfile}><Settings size={17}/></button>
-        <button className="icon-btn" title="Выйти" onClick={() => supabase.auth.signOut()}><LogOut size={17}/></button>
-      </div>
-    </header>
+    <header className="topbar"><div className="top-brand"><div className="brand-mark">f</div><span className="brand-word">fin4<span>.</span></span><span className="top-divider"/><span className="workspace-label">WORKSPACE</span></div><div className="topbar-right"><div className="connection"><i/> Онлайн</div><button className="profile-chip" onClick={() => openModal('editProfile', profiles[currentUser.id]?.username || displayName)}><span className="avatar tiny">{initials(displayName)}</span><span>{displayName}</span><ChevronDown size={14}/></button><button className="icon-btn top-logout" title="Выйти" onClick={() => supabase.auth.signOut()}><LogOut size={17}/></button></div></header>
     <div className="workspace">
-      <aside className="server-rail">
-        <button className="home-mark" title="Обновить список" onClick={() => loadServers()}>f</button><div className="rail-divider"/>
-        {servers.map(server => <button key={server.id} title={server.name} className={`server-icon ${activeServer?.id === server.id ? 'selected' : ''}`} onClick={() => selectServer(server)}>{initials(server.name)}</button>)}
-        <button className="add-server" title="Создать сервер" onClick={createServer}><Plus size={23}/></button>
-        <button className="join-server" title="Присоединиться по приглашению" onClick={joinServer}><Link2 size={19}/></button>
+      <aside className={`server-rail ${mobileSidebar ? 'mobile-open' : ''}`}><button className="home-mark" title="Главная" onClick={() => { setActiveServer(null); setActiveChannel(null); setChannels([]); setMessages([]); }}><span>f</span></button><div className="rail-separator"/>{servers.map((server) => <button key={server.id} title={server.name} className={`server-icon ${activeServer?.id === server.id ? 'selected' : ''}`} onClick={() => { selectServer(server); setMobileSidebar(false); }}>{initials(server.name)}</button>)}<button className="rail-add" title="Создать сервер" onClick={() => openModal('createServer')}><Plus size={21}/></button><button className="rail-join" title="Вступить по приглашению" onClick={() => openModal('joinServer')}><Compass size={19}/></button></aside>
+      <aside className="channel-sidebar"><div className="server-heading"><div className="server-heading-copy"><span className="eyebrow">ТВОЁ ПРОСТРАНСТВО</span><strong>{activeServer?.name || 'Выбери сервер'}</strong></div>{activeServer && <div className="dropdown-wrap"><button className="icon-btn" title="Настройки сервера" onClick={() => openModal('renameServer', activeServer.name)}><Settings2 size={17}/></button><button className="icon-btn danger-hover" title="Удалить сервер" onClick={() => openModal('deleteServer')}><Trash2 size={16}/></button></div>}</div>
+        <div className="side-section-head"><span>КАНАЛЫ</span>{activeServer && <button className="mini-add" title="Добавить канал" onClick={() => openModal('createChannel')}><Plus size={16}/></button>}</div><div className="channel-list">{channels.map((channel) => <div key={channel.id} className={`channel-row ${activeChannel?.id === channel.id ? 'active' : ''}`}><button className="channel-item" onClick={() => selectChannel(channel)}><Hash size={16}/><span>{channel.name}</span></button>{activeServer?.owner_id === currentUser.id && <button className="channel-more" title="Настройки канала" onClick={() => { setActiveChannel(channel); openModal('renameChannel', channel.name); }}><MoreHorizontal size={16}/></button>}</div>)}{!activeServer && <div className="side-empty"><Sparkles size={18}/><span>Создай сервер или вступи по приглашению, чтобы начать.</span></div>}{activeServer && !channels.length && <div className="side-empty"><Hash size={18}/><span>Каналов пока нет.</span><button onClick={() => openModal('createChannel')}>Создать первый</button></div>}</div>
+        {activeServer && <div className="side-actions"><button className="side-action" onClick={() => openModal('createChannel')}><Plus size={15}/> Создать канал</button><button className="side-action" onClick={copyInvite}><Copy size={15}/> Скопировать приглашение</button></div>}
+        <div className="user-panel"><div className="avatar user-avatar">{initials(displayName)}</div><div className="user-info"><strong>{displayName}</strong><span><i/> В сети</span></div><button className="icon-btn" title="Профиль" onClick={() => openModal('editProfile', profiles[currentUser.id]?.username || displayName)}><Settings2 size={17}/></button><button className="icon-btn" title="Выйти" onClick={() => supabase.auth.signOut()}><LogOut size={16}/></button></div>
       </aside>
-      <aside className={`channel-sidebar ${mobileSidebar ? 'mobile-open' : ''}`}>
-        <div className="server-heading">
-          <span>{activeServer?.name || 'Твои серверы'}</span>
-          {activeServer && <button className="icon-btn" title="Настройки сервера" onClick={() => setShowServerMenu(v => !v)}><ChevronDown size={17}/></button>}
-          {!activeServer && <button className="icon-btn" onClick={createServer}><Plus size={17}/></button>}
-        </div>
-        {showServerMenu && activeServer && <div className="server-menu">
-          {activeServer.owner_id === currentUser.id && <><button onClick={renameServer}><Pencil size={14}/> Переименовать сервер</button><button className="danger-text" onClick={deleteServer}><Trash2 size={14}/> Удалить сервер</button></>}
-          <button onClick={copyInvite}><Copy size={14}/> Скопировать приглашение</button>
-          <button onClick={() => setShowServerMenu(false)}><X size={14}/> Закрыть</button>
-        </div>}
-        <div className="section-label">ТЕКСТОВЫЕ КАНАЛЫ</div>
-        <div className="channel-list">
-          {channels.map(channel => <div className={`channel-row ${activeChannel?.id === channel.id ? 'active' : ''}`} key={channel.id}>
-            <button className="channel-item" onClick={() => selectChannel(channel)}><Hash size={16}/>{channel.name}</button>
-            {activeServer?.owner_id === currentUser.id && <div className="channel-tools">
-              <button title="Переименовать" onClick={() => renameChannel(channel)}><Pencil size={13}/></button>
-              <button title="Удалить" onClick={() => deleteChannel(channel)}><Trash2 size={13}/></button>
-            </div>}
-          </div>)}
-          {!activeServer && <div className="empty-side">Создай сервер или присоединись по приглашению.</div>}
-          {activeServer && !channels.length && <div className="empty-side">Пока нет каналов.</div>}
-        </div>
-        <button className="add-channel" onClick={createChannel} disabled={!activeServer}><Plus size={15}/> Создать канал</button>
-        {activeServer && <button className="invite-button" onClick={copyInvite}><Copy size={14}/> Скопировать код приглашения</button>}
-        <div className="profile-strip"><div className="avatar">{initials(displayName(currentUser))}</div><div className="profile-meta"><b>{displayName(currentUser)}</b><span>В сети</span></div><button className="icon-btn" onClick={() => setShowMembers(!showMembers)} title="Участники"><Users size={16}/></button></div>
-      </aside>
-      <main className="chat-panel">
-        <div className="chat-header">
-          <button className="icon-btn mobile-menu" onClick={() => setMobileSidebar(v => !v)}><Menu size={18}/></button>
-          <div className="chat-title"><Hash size={20}/><b>{activeChannel?.name || 'Выбери канал'}</b></div>
-          <div className="chat-actions">
-            {activeChannel && <div className="search-box"><Search size={15}/><input aria-label="Поиск по сообщениям" placeholder="Поиск в канале" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button onClick={() => setSearch('')}><X size={13}/></button>}</div>}
-            <button className="icon-btn" onClick={() => activeChannel ? selectChannel(activeChannel) : loadServers()} title="Обновить"><RefreshCw size={16}/></button>
-            <button className="icon-btn" onClick={() => setShowMembers(v => !v)} title="Участники"><Users size={16}/></button>
-          </div>
-        </div>
-        <div className="messages">
-          {!activeServer && <div className="welcome"><div className="welcome-icon"><MessageSquare size={28}/></div><h2>Добро пожаловать в fin4</h2><p>Создай сервер или присоединись к существующему по приглашению.</p><div className="welcome-actions"><button className="primary" onClick={createServer}><Plus size={16}/> Создать сервер</button><button className="secondary" onClick={joinServer}><Link2 size={16}/> Войти по коду</button></div></div>}
-          {activeServer && !activeChannel && <div className="welcome"><div className="welcome-icon"><Hash size={27}/></div><h2>Каналов пока нет</h2><p>Создай первый текстовый канал.</p><button className="primary" onClick={createChannel}><Plus size={16}/> Создать канал</button></div>}
-          {filteredMessages.map(m => <article className="message" key={m.id}>
-            <div className="avatar message-avatar">{initials(profiles[m.user_id] || (m.user_id === currentUser.id ? displayName(currentUser) : 'u'))}</div>
-            <div className="message-body">
-              <div className="message-meta"><b>{profiles[m.user_id] || (m.user_id === currentUser.id ? displayName(currentUser) : 'Участник')}</b><time>{new Date(m.created_at).toLocaleString()}</time>
-                {m.user_id === currentUser.id && <div className="message-tools"><button title="Изменить" onClick={() => setEditingMessage(m)}><Pencil size={13}/></button><button title="Удалить" onClick={() => deleteMessage(m)}><Trash2 size={13}/></button></div>}
-              </div>
-              {editingMessage?.id === m.id ? <form className="edit-message" onSubmit={e => { e.preventDefault(); const value = e.currentTarget.elements.content.value.trim(); if (value) saveMessage(m.id, value); }}>
-                <textarea name="content" defaultValue={m.content} maxLength={4000} autoFocus/>
-                <div><button className="primary small-btn"><Check size={14}/> Сохранить</button><button type="button" className="secondary small-btn" onClick={() => setEditingMessage(null)}>Отмена</button></div>
-              </form> : <div className="message-text">{m.content}</div>}
-            </div>
-          </article>)}
-          {activeChannel && filteredMessages.length === 0 && <div className="welcome compact"><h2>{search ? 'Ничего не найдено' : `Начало канала #${activeChannel.name}`}</h2><p>{search ? 'Попробуй другой запрос.' : 'Здесь пока тихо. Отправь первое сообщение.'}</p></div>}
-          <div ref={bottomRef}/>
-        </div>
-        <form className="composer" onSubmit={sendMessage}>
-          <input value={draft} onChange={e => setDraft(e.target.value)} disabled={!activeChannel} placeholder={activeChannel ? `Написать в #${activeChannel.name}` : 'Сначала выбери канал…'} maxLength={4000}/>
-          <button className="send-btn" disabled={!activeChannel || !draft.trim() || busy}><Send size={18}/></button>
-        </form>
-      </main>
-      {showMembers && <aside className="members-sidebar"><div className="members-title"><span>УЧАСТНИКИ</span><b>{members.length}</b></div>
-        {members.map(person => <div className="member" key={person.id}><div className="avatar">{initials(person.username)}</div><span>{person.username || 'Участник'}</span>{person.id === activeServer?.owner_id && <Shield size={13} className="owner-mark"/>}</div>)}
-        {activeServer && !members.length && <div className="empty-side">Список участников недоступен.</div>}
-      </aside>}
-    </div>
-    <div className="toast-wrap"><Notice kind={noticeKind}>{notice}</Notice></div>
+      <main className="chat-panel"><header className="chat-header"><div className="chat-heading"><button className="mobile-menu icon-btn" onClick={() => setMobileSidebar(!mobileSidebar)}><Menu size={18}/></button><div className="channel-hash"><Hash size={20}/></div><div><h1>{activeChannel?.name || (activeServer ? 'Выбери канал' : 'Добро пожаловать')}</h1><p>{activeServer ? activeServer.name : 'Твоё пространство для общения'}</p></div></div><div className="chat-tools">{activeChannel && <label className="search-box"><Search size={16}/><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Поиск в канале"/><kbd> / </kbd></label>}<button className={`icon-btn ${showMembers ? 'tool-active' : ''}`} title="Участники" onClick={() => setShowMembers(!showMembers)}><Users size={18}/></button><button className="icon-btn" title="Обновить канал" onClick={() => activeChannel && selectChannel(activeChannel)} disabled={!activeChannel}><RefreshCw size={17}/></button></div></header>
+        <section className="messages" key={activeChannel?.id || 'welcome'}>{!activeServer && <div className="welcome-card"><div className="welcome-orb"><Sparkles size={26}/></div><span className="eyebrow">WELCOME TO FIN4</span><h2>Твоя компания.<br/><span>Твои правила.</span></h2><p>Создай сервер для друзей, команды или целого сообщества. Здесь начинается общение.</p><div className="welcome-buttons"><button className="btn btn-primary" onClick={() => openModal('createServer')}><Plus size={17}/> Создать сервер</button><button className="btn btn-secondary" onClick={() => openModal('joinServer')}><Compass size={17}/> Вступить по коду</button></div></div>}{activeServer && !activeChannel && <div className="welcome-card"><div className="welcome-orb"><Hash size={25}/></div><span className="eyebrow">НОВОЕ ПРОСТРАНСТВО</span><h2>Добавим первый<br/><span>канал?</span></h2><p>Каналы помогают разделять темы и не превращать всё общение в один поток.</p><button className="btn btn-primary" onClick={() => openModal('createChannel')}><Plus size={17}/> Создать канал</button></div>}{activeChannel && filteredMessages.length === 0 && <div className="empty-chat"><div className="empty-chat-icon"><MessageSquare size={22}/></div><h3>{search ? 'Ничего не найдено' : `Начало #${activeChannel.name}`}</h3><p>{search ? 'Попробуй изменить поисковый запрос.' : 'Здесь пока тихо. Отправь первое сообщение!'}</p></div>}{filteredMessages.map((message) => { const person = profiles[message.sender_id]; const mine = message.sender_id === currentUser.id; return <article className="message" key={message.id}><div className="avatar message-avatar">{initials(person?.username || (mine ? displayName : 'У'))}</div><div className="message-body"><div className="message-meta"><strong>{person?.username || (mine ? displayName : 'Участник')}</strong><time>{new Date(message.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</time>{mine && <span className="you-tag">ВЫ</span>}</div><div className="message-text">{message.content}</div></div>{mine && <div className="message-actions"><button title="Изменить" onClick={() => editMessage(message)}><Pencil size={14}/></button><button title="Удалить" onClick={() => deleteMessage(message)}><Trash2 size={14}/></button></div>}</article>; })}<div ref={bottomRef}/></section>
+        <form className="composer-wrap" onSubmit={sendMessage}><div className="composer"><div className="composer-prefix"><Hash size={17}/></div><input value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!activeChannel || busy} placeholder={activeChannel ? `Написать в #${activeChannel.name}` : 'Сначала выбери канал…'} maxLength={4000}/><span className="composer-hint">Enter ↵</span><button className="send-btn" disabled={!activeChannel || !draft.trim() || busy} title="Отправить"><Send size={17}/></button></div><div className="composer-caption">Общайся уважительно. fin4 только начинается.</div></form></main>
+      {showMembers && activeServer && <aside className="members-sidebar"><div className="members-title"><span>УЧАСТНИКИ</span><b>{members.length}</b></div><div className="member-group-label">В СЕТИ · {members.length}</div>{members.map((person) => <div className="member" key={person.id}><div className="avatar member-avatar">{initials(person.username)}</div><span>{person.username || 'Участник'}</span><i/></div>)}{!members.length && <p className="members-empty">Список участников пока пуст.</p>}</aside>}
+    </div><Notice notice={notice} onClose={() => setNotice(null)}/>
+    {modal && <Modal title={modalTitles[modal]} onClose={closeModal}>{modalDestructive ? <><p className="modal-description">{modal === 'deleteServer' ? `Сервер «${activeServer?.name}» и его каналы будут удалены. Это действие нельзя отменить.` : `Канал «${activeChannel?.name}» и его сообщения будут удалены. Это действие нельзя отменить.`}</p><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button type="button" className="btn btn-danger" disabled={busy} onClick={() => submitModal({ preventDefault() {} })}>{busy ? 'Удаляем…' : 'Да, удалить'}</button></div></> : <form onSubmit={submitModal}><p className="modal-description">{modal === 'joinServer' ? 'Введи код приглашения, который тебе отправили.' : modal === 'editProfile' ? 'Это имя будут видеть другие участники.' : 'Настрой своё пространство так, как удобно.'}</p><label className="modal-label">{modal === 'joinServer' ? 'КОД ПРИГЛАШЕНИЯ' : 'НАЗВАНИЕ'}<input autoFocus value={modalValue} onChange={(e) => setModalValue(e.target.value)} placeholder={modalPrompts[modal]} maxLength={modal === 'editProfile' ? 32 : 64} required/></label><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button className="btn btn-primary" disabled={busy || !modalValue.trim()}>{busy ? 'Сохраняем…' : 'Продолжить'}<Check size={16}/></button></div></form>}{modal === 'renameChannel' && activeServer?.owner_id === currentUser.id && <div className="modal-extra"><button className="text-danger" onClick={() => openModal('deleteChannel')}> <Trash2 size={14}/> Удалить канал</button></div>}</Modal>}
   </div>;
 }
