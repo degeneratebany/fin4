@@ -1,46 +1,36 @@
 # fin4
 
-A Discord-inspired web chat MVP built with React, Vite and Supabase.
+Discord-подобный чат на React + Vite + Supabase.
 
-## 1. Configure Supabase
+## Что уже реализовано
+- Регистрация и вход через Supabase Auth.
+- Создание серверов и каналов.
+- Просмотр участников сервера.
+- Сообщения в реальном времени.
+- Поиск по загруженным сообщениям текущего канала.
+- Редактирование и удаление собственных сообщений.
+- Переименование и удаление своих серверов и каналов.
+- Вступление по коду приглашения.
+- Изменение отображаемого имени профиля.
+- Адаптивная тёмная тема.
 
-Copy `.env.example` to `.env` and set:
+## Подключение
+1. Распакуй архив.
+2. В корне проекта создай `.env` на основе `.env.example`.
+3. Укажи `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY` (только Publishable/anon key, НЕ secret key).
+4. В Supabase → SQL Editor запусти `supabase/upgrade.sql` целиком один раз.
+5. Установи зависимости: `npm install`.
+6. Локальный запуск: `npm run dev`.
+7. Для проверки сборки: `npm run build`.
 
-- `VITE_SUPABASE_URL`: `https://YOUR_PROJECT_ID.supabase.co`
-- `VITE_SUPABASE_ANON_KEY`: your Supabase **Publishable key** (or legacy anon key)
+## Vercel
+- Root Directory: пустое поле (корень репозитория).
+- Build Command: `npm run build`.
+- Output Directory: `dist`.
+- Environment Variables (Production): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+- После добавления переменных сделай Redeploy.
 
-Never put a Supabase `service_role` or `sb_secret` key in this project.
+## Важно
+`upgrade.sql` не удаляет таблицы или строки, но пересоздаёт RLS-политики пяти таблиц приложения (`profiles`, `servers`, `server_members`, `channels`, `messages`). Запускай его только в проекте fin4. Существующий триггер `server_owner_membership` должен оставаться включённым: он автоматически добавляет создателя в `server_members`.
 
-## 2. Run locally
-
-```bash
-npm install
-npm run dev
-```
-
-Open the local URL printed by Vite.
-
-## 3. Deploy
-
-Import this repository into Vercel. Set the two environment variables above in
-Project Settings → Environment Variables, then deploy.
-
-Build command: `npm run build`
-Output directory: `dist`
-
-## Current MVP features
-
-- Supabase email/password sign-up and sign-in
-- Profile creation
-- Create servers and default `общий` channel
-- Create text channels
-- Send and receive channel messages with Supabase Realtime
-- Basic member list and invite-code copying
-
-Not yet implemented: joining by invite link, private messages, friend system,
-file uploads, voice/video calls, moderation and full production security review.
-
-## Database note
-
-The app expects the tables and policies already created in the Supabase project.
-Do not rerun `supabase/schema.sql` against a project that already has the tables.
+Вступление по приглашению реализовано через RPC `join_server_by_invite`, чтобы клиент не мог напрямую добавлять себя в произвольные серверы.
