@@ -398,6 +398,7 @@ export default function App() {
     if ((!content && !attachmentFile) || !activeChannel || busy) return;
     setBusy(true); setDraft('');
     let uploadedPath = null;
+    let failureStage = 'загрузка изображения в Storage';
     try {
       let attachment = {};
       if (attachmentFile) {
@@ -408,6 +409,7 @@ export default function App() {
         const { data: publicData } = supabase.storage.from('message-attachments').getPublicUrl(uploadedPath);
         attachment = { attachment_url: publicData.publicUrl, attachment_name: attachmentFile.name, attachment_type: attachmentFile.type };
       }
+      failureStage = 'сохранение сообщения в таблицу messages';
       const { data, error } = await supabase.from('messages').insert({ channel_id: activeChannel.id, sender_id: currentUser.id, content, ...attachment }).select('id,channel_id,sender_id,content,attachment_url,attachment_name,attachment_type,created_at').single();
       if (error) throw error;
       setMessages((previous) => previous.some((item) => item.id === data.id) ? previous : [...previous, data]);
@@ -416,7 +418,7 @@ export default function App() {
       if (attachmentInputRef.current) attachmentInputRef.current.value = '';
     } catch (error) {
       if (uploadedPath) await supabase.storage.from('message-attachments').remove([uploadedPath]);
-      setDraft(content); flash(error.message, 'error');
+      setDraft(content); flash(`${failureStage}: ${error.message}`, 'error');
     } finally { setBusy(false); }
   }
 
