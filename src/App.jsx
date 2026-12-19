@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Hash, Plus, LogOut, MessageSquare, Send, RefreshCw, Copy, Users,
-  Settings2, Trash2, Pencil, X, Check, ChevronDown, Compass, Search,
+  Settings2, Trash2, Pencil, X, Check, Compass, Search,
   Menu, Shield, Sparkles, ArrowRight, Server, MoreHorizontal
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './supabase';
@@ -61,6 +61,8 @@ export default function App() {
   const [showMembers, setShowMembers] = useState(true);
   const [search, setSearch] = useState('');
   const [mobileSidebar, setMobileSidebar] = useState(false);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState('');
   const bottomRef = useRef(null);
   const currentUser = session?.user;
   const displayName = profiles[currentUser?.id]?.username || fallbackName(currentUser);
@@ -193,7 +195,18 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  function openModal(type, value = '') { setModal(type); setModalValue(value); }
+  function openModal(type, value = '') {
+    setModal(type);
+    setModalValue(value);
+    if (type === 'editProfile') setAvatarFile(null);
+  }
+
+  useEffect(() => {
+    if (!avatarFile) { setAvatarPreview(''); return; }
+    const previewUrl = URL.createObjectURL(avatarFile);
+    setAvatarPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [avatarFile]);
   function closeModal() { if (!busy) setModal(null); }
 
   async function submitModal(event) {
@@ -257,9 +270,23 @@ export default function App() {
         setModal(null); await loadServers(joined.id); flash('Ты вступил в сервер!', 'success');
       } else if (modal === 'editProfile') {
         if (value.length < 2) throw new Error('Имя должно содержать минимум 2 символа.');
-        const { error } = await supabase.from('profiles').update({ username: value.slice(0, 32) }).eq('id', currentUser.id);
+        let avatarUrl = profiles[currentUser.id]?.avatar_url || null;
+        if (avatarFile) {
+          if (!avatarFile.type.startsWith('image/')) throw new Error('Выбери файл изображения.');
+          if (avatarFile.size > 5 * 1024 * 1024) throw new Error('Размер аватара не должен превышать 5 МБ.');
+          const extension = (avatarFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+          const filePath = `${currentUser.id}/${crypto.randomUUID()}.${extension}`;
+          const { error: uploadError } = await supabase.storage.from('avatars').upload(filePath, avatarFile, {
+            cacheControl: '3600', upsert: false, contentType: avatarFile.type
+          });
+          if (uploadError) throw new Error(uploadError.message.includes('Bucket not found') ? 'Хранилище avatars ещё не создано. Выполни supabase/avatar-storage.sql в SQL Editor.' : uploadError.message);
+          const { data: publicData } = supabase.storage.from('avatars').getPublicUrl(filePath);
+          avatarUrl = publicData.publicUrl;
+        }
+        const { error } = await supabase.from('profiles').update({ username: value.slice(0, 32), avatar_url: avatarUrl }).eq('id', currentUser.id);
         if (error) throw error;
-        setProfiles((previous) => ({ ...previous, [currentUser.id]: { ...(previous[currentUser.id] || {}), id: currentUser.id, username: value.slice(0, 32) } }));
+        setProfiles((previous) => ({ ...previous, [currentUser.id]: { ...(previous[currentUser.id] || {}), id: currentUser.id, username: value.slice(0, 32), avatar_url: avatarUrl } }));
+        setAvatarFile(null);
         flash('Профиль обновлён.', 'success'); setModal(null); await loadMembers(activeServer?.id);
       }
     } catch (error) { flash(error.message || 'Операция не выполнена.', 'error'); }
@@ -326,7 +353,7 @@ export default function App() {
   if (!session) return <main className="auth-page"><div className="auth-glow glow-one"/><div className="auth-glow glow-two"/><section className="auth-layout"><div className="auth-intro"><div className="brand">fin4<span>.</span></div><div className="eyebrow">YOUR SPACE. YOUR PEOPLE.</div><h1>Место, где<br/><span>сходятся свои.</span></h1><p>Создавай пространства, собирай людей и общайся без лишнего шума.</p><div className="auth-feature"><span><MessageSquare size={17}/></span> Общение в реальном времени</div><div className="auth-feature"><span><Shield size={17}/></span> Твои серверы и сообщества</div></div><form className="auth-card" onSubmit={submitAuth}><div className="auth-card-top"><span className="eyebrow">НАЧНИ ЗДЕСЬ</span><div className="auth-tabs"><button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Войти</button><button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Регистрация</button></div></div><h2>{mode === 'login' ? 'С возвращением' : 'Создай аккаунт'}</h2><p className="muted">{mode === 'login' ? 'Продолжим с того места, где остановились.' : 'Пара деталей, и ты внутри.'}</p>{mode === 'signup' && <label>Имя пользователя<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={2} maxLength={32} required placeholder="Например, neon"/></label>}<label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" autoComplete="email"/></label><label>Пароль<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required placeholder="Минимум 6 символов" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}/></label><button className="btn btn-primary btn-wide" disabled={busy}>{busy ? 'Секунду…' : mode === 'login' ? 'Войти в fin4' : 'Создать аккаунт'}<ArrowRight size={17}/></button><div className="auth-note">Продолжая, ты создаёшь своё пространство в fin4.</div></form></section><div className="auth-footer">fin4 © 2026 <span>Сделано для общения.</span></div><Notice notice={notice} onClose={() => setNotice(null)}/></main>;
 
   return <div className="app-shell">
-    <header className="topbar"><div className="top-brand"><div className="brand-mark">f</div><span className="brand-word">fin4<span>.</span></span><span className="top-divider"/><span className="workspace-label">WORKSPACE</span></div><div className="topbar-right"><div className="connection"><i/> Онлайн</div><button className="profile-chip" onClick={() => openModal('editProfile', profiles[currentUser.id]?.username || displayName)}><Avatar name={displayName} url={profiles[currentUser.id]?.avatar_url} className="tiny" /><span>{displayName}</span><ChevronDown size={14}/></button><button className="icon-btn top-logout" title="Выйти" onClick={() => supabase.auth.signOut()}><LogOut size={17}/></button></div></header>
+    <header className="topbar"><div className="top-brand"><div className="brand-mark">f</div><span className="brand-word">fin4<span>.</span></span><span className="top-divider"/><span className="workspace-label">WORKSPACE</span></div><div className="topbar-right"><div className="connection"><i/> Онлайн</div></div></header>
     <div className="workspace">
       <aside className="server-rail"><button className="home-mark" title="Главная" onClick={() => { setActiveServer(null); setActiveChannel(null); setChannels([]); setMessages([]); }}><span>f</span></button><div className="rail-separator"/>{servers.map((server) => <button key={server.id} title={server.name} className={`server-icon ${activeServer?.id === server.id ? 'selected' : ''}`} onClick={() => { selectServer(server); setMobileSidebar(false); }}>{initials(server.name)}</button>)}<button className="rail-add" title="Создать сервер" onClick={() => openModal('createServer')}><Plus size={21}/></button><button className="rail-join" title="Вступить по приглашению" onClick={() => openModal('joinServer')}><Compass size={19}/></button></aside>
       <aside className={`channel-sidebar ${mobileSidebar ? 'mobile-open' : ''}`}><div className="server-heading"><div className="server-heading-copy"><span className="eyebrow">ТВОЁ ПРОСТРАНСТВО</span><strong>{activeServer?.name || 'Выбери сервер'}</strong></div>{activeServer && <div className="dropdown-wrap"><button className="icon-btn" title="Настройки сервера" onClick={() => openModal('renameServer', activeServer.name)}><Settings2 size={17}/></button><button className="icon-btn danger-hover" title="Удалить сервер" onClick={() => openModal('deleteServer')}><Trash2 size={16}/></button></div>}</div>
@@ -339,6 +366,6 @@ export default function App() {
         <form className="composer-wrap" onSubmit={sendMessage}><div className="composer"><div className="composer-prefix"><Hash size={17}/></div><input value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!activeChannel || busy} placeholder={activeChannel ? `Написать в #${activeChannel.name}` : 'Сначала выбери канал…'} maxLength={4000}/><span className="composer-hint">Enter ↵</span><button className="send-btn" disabled={!activeChannel || !draft.trim() || busy} title="Отправить"><Send size={17}/></button></div><div className="composer-caption">Общайся уважительно. fin4 только начинается.</div></form></main>
       {showMembers && activeServer && <aside className="members-sidebar"><div className="members-title"><span>УЧАСТНИКИ</span><b>{members.length}</b></div><div className="member-group-label">В СЕТИ · {members.length}</div>{members.map((person) => <div className="member" key={person.id}><Avatar name={person.username || 'Участник'} url={person.avatar_url} className="member-avatar" /><span>{person.username || 'Участник'}</span><i/></div>)}{!members.length && <p className="members-empty">Список участников пока пуст.</p>}</aside>}
     </div><Notice notice={notice} onClose={() => setNotice(null)}/>
-    {modal && <Modal title={modalTitles[modal]} onClose={closeModal}>{modalDestructive ? <><p className="modal-description">{modal === 'deleteServer' ? `Сервер «${activeServer?.name}» и его каналы будут удалены. Это действие нельзя отменить.` : `Канал «${activeChannel?.name}» и его сообщения будут удалены. Это действие нельзя отменить.`}</p><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button type="button" className="btn btn-danger" disabled={busy} onClick={() => submitModal({ preventDefault() {} })}>{busy ? 'Удаляем…' : 'Да, удалить'}</button></div></> : <form onSubmit={submitModal}><p className="modal-description">{modal === 'joinServer' ? 'Введи код приглашения, который тебе отправили.' : modal === 'editProfile' ? 'Это имя будут видеть другие участники.' : 'Настрой своё пространство так, как удобно.'}</p><label className="modal-label">{modal === 'joinServer' ? 'КОД ПРИГЛАШЕНИЯ' : 'НАЗВАНИЕ'}<input autoFocus value={modalValue} onChange={(e) => setModalValue(e.target.value)} placeholder={modalPrompts[modal]} maxLength={modal === 'editProfile' ? 32 : 64} required/></label><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button className="btn btn-primary" disabled={busy || !modalValue.trim()}>{busy ? 'Сохраняем…' : 'Продолжить'}<Check size={16}/></button></div></form>}{modal === 'renameChannel' && activeServer?.owner_id === currentUser.id && <div className="modal-extra"><button className="text-danger" onClick={() => openModal('deleteChannel')}> <Trash2 size={14}/> Удалить канал</button></div>}</Modal>}
+    {modal && <Modal title={modalTitles[modal]} onClose={closeModal}>{modalDestructive ? <><p className="modal-description">{modal === 'deleteServer' ? `Сервер «${activeServer?.name}» и его каналы будут удалены. Это действие нельзя отменить.` : `Канал «${activeChannel?.name}» и его сообщения будут удалены. Это действие нельзя отменить.`}</p><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button type="button" className="btn btn-danger" disabled={busy} onClick={() => submitModal({ preventDefault() {} })}>{busy ? 'Удаляем…' : 'Да, удалить'}</button></div></> : modal === 'editProfile' ? <form onSubmit={submitModal} className="profile-editor"><p className="modal-description">Настрой, как тебя будут видеть другие участники FIN4.</p><div className="profile-avatar-editor"><Avatar name={modalValue || displayName} url={avatarPreview || profiles[currentUser.id]?.avatar_url} className="profile-editor-avatar"/><div className="profile-avatar-actions"><strong>Фотография профиля</strong><span>JPG, PNG, GIF или WebP · до 5 МБ</span><label className="btn btn-secondary avatar-upload-button">{avatarFile ? 'Выбрать другое фото' : 'Загрузить фото'}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={(event) => setAvatarFile(event.target.files?.[0] || null)} /></label></div></div><label className="modal-label">ИМЯ ПОЛЬЗОВАТЕЛЯ<input autoFocus value={modalValue} onChange={(e) => setModalValue(e.target.value)} placeholder="Твоё имя" maxLength={32} minLength={2} required/></label><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button className="btn btn-primary" disabled={busy || modalValue.trim().length < 2}>{busy ? 'Сохраняем…' : 'Сохранить профиль'}<Check size={16}/></button></div></form> : <form onSubmit={submitModal}><p className="modal-description">{modal === 'joinServer' ? 'Введи код приглашения, который тебе отправили.' : 'Настрой своё пространство так, как удобно.'}</p><label className="modal-label">{modal === 'joinServer' ? 'КОД ПРИГЛАШЕНИЯ' : 'НАЗВАНИЕ'}<input autoFocus value={modalValue} onChange={(e) => setModalValue(e.target.value)} placeholder={modalPrompts[modal]} maxLength={64} required/></label><div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={closeModal}>Отмена</button><button className="btn btn-primary" disabled={busy || !modalValue.trim()}>{busy ? 'Сохраняем…' : 'Продолжить'}<Check size={16}/></button></div></form>}{modal === 'renameChannel' && activeServer?.owner_id === currentUser.id && <div className="modal-extra"><button className="text-danger" onClick={() => openModal('deleteChannel')}> <Trash2 size={14}/> Удалить канал</button></div>}</Modal>}
   </div>;
 }
