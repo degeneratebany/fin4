@@ -278,3 +278,45 @@ body { font-size: 15px; }
 :root[data-fin4-theme="light"] .modal-head h2, :root[data-fin4-theme="light"] .site-settings h3 { color:#202632; }
 :root[data-fin4-theme="light"] .permission-options label, :root[data-fin4-theme="light"] .theme-option { color:#30394a; background:#f1f3f8; border-color:#d7deea; }
 :root[data-fin4-theme="light"] .profile-avatar-editor { background:#f1f3f8; border-color:#d7deea; }
+
+/* FIN4 advanced server controls */
+.side-section-actions { display:flex; align-items:center; gap:5px; }
+.side-section-actions .mini-add { display:inline-flex; align-items:center; gap:5px; padding:5px 7px; border-radius:7px; }
+.side-section-actions .mini-add span { font-size:10px; }
+.channel-category { user-select:none; }
+.channel-category[draggable="true"] { cursor:grab; }
+.channel-category[draggable="true"]:active { cursor:grabbing; }
+.channel-row[draggable="true"] { cursor:grab; }
+.channel-row[draggable="true"]:active { cursor:grabbing; }
+.channel-category-title { display:flex; align-items:center; gap:4px; }
+.channel-category-title span { flex:1; min-width:0; }
+.channel-category-title button { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:6px; color:var(--muted); background:transparent; }
+.channel-category-title button:hover { color:var(--text); background:var(--panel3); }
+.permission-select-row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.permission-select-row select, .modal-label select { min-width:150px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; color:var(--text); background:var(--panel2); }
+.modal-label select { width:100%; margin-top:7px; }
+
+/* Theme palettes cover the whole application, not only the theme picker. */
+:root[data-fin4-theme="midnight"] { color-scheme:dark; --bg:#111318; --panel:#191c24; --panel2:#20242e; --panel3:#292e3a; --text:#eef0f6; --muted:#9299aa; --accent:#8b7cff; --accent2:#b2a8ff; --line:rgba(255,255,255,.085); }
+:root[data-fin4-theme="graphite"] { color-scheme:dark; --bg:#111418; --panel:#1b2025; --panel2:#252c33; --panel3:#303943; --text:#edf1f4; --muted:#9ba6af; --accent:#8ca3b8; --accent2:#b8c8d5; --line:rgba(255,255,255,.10); }
+:root[data-fin4-theme="violet"] { color-scheme:dark; --bg:#171321; --panel:#211b30; --panel2:#2b2340; --panel3:#382d50; --text:#f0eafa; --muted:#aa9fba; --accent:#a58ae8; --accent2:#c3aaff; --line:rgba(230,210,255,.12); }
+:root[data-fin4-theme="light"] { color-scheme:light; --bg:#edf0f5; --panel:#fff; --panel2:#f4f6fa; --panel3:#e5e9f0; --text:#202632; --muted:#687386; --accent:#586fc4; --accent2:#4058b0; --line:rgba(28,38,55,.13); }
+:root[data-fin4-theme] body, :root[data-fin4-theme] .app-shell { color:var(--text); background:var(--bg); }
+:root[data-fin4-theme] .topbar, :root[data-fin4-theme] .channel-sidebar, :root[data-fin4-theme] .members-sidebar, :root[data-fin4-theme] .user-panel, :root[data-fin4-theme] .server-rail { background:var(--panel); color:var(--text); }
+:root[data-fin4-theme] .server-heading, :root[data-fin4-theme] .chat-header { background:var(--panel); color:var(--text); }
+:root[data-fin4-theme] .chat-panel, :root[data-fin4-theme] .messages { background:var(--bg); color:var(--text); }
+:root[data-fin4-theme] .channel-row:hover, :root[data-fin4-theme] .member:hover, :root[data-fin4-theme] .message:hover { background:var(--panel2); }
+:root[data-fin4-theme] .channel-item, :root[data-fin4-theme] .message-text, :root[data-fin4-theme] .member, :root[data-fin4-theme] .chat-heading h1, :root[data-fin4-theme] .message-meta strong { color:var(--text); }
+:root[data-fin4-theme] .composer, :root[data-fin4-theme] .search-box, :root[data-fin4-theme] .modal, :root[data-fin4-theme] .auth-card { background:var(--panel2); color:var(--text); border-color:var(--line); }
+:root[data-fin4-theme] .composer input, :root[data-fin4-theme] .modal-label input, :root[data-fin4-theme] .modal-label select { color:var(--text); background:var(--panel); }
+:root[data-fin4-theme] .channel-category-title, :root[data-fin4-theme] .side-section-head, :root[data-fin4-theme] .member-group-label { color:var(--muted); }
+:root[data-fin4-theme="light"] .topbar, :root[data-fin4-theme="light"] .channel-sidebar, :root[data-fin4-theme="light"] .members-sidebar, :root[data-fin4-theme="light"] .user-panel, :root[data-fin4-theme="light"] .server-rail, :root[data-fin4-theme="light"] .server-heading, :root[data-fin4-theme="light"] .chat-header { background:var(--panel); }
+:root[data-fin4-theme="light"] .message-mention { color:#4058b0; background:#586fc422; }
+:root[data-fin4-theme="light"] .modal-head h2, :root[data-fin4-theme="light"] .role-row-info strong, :root[data-fin4-theme="light"] .site-settings h3 { color:var(--text); }
+:root[data-fin4-theme] .btn-primary, :root[data-fin4-theme] .send-btn { background:var(--accent); color:#fff; }
+:root[data-fin4-theme] .btn-primary:hover, :root[data-fin4-theme] .send-btn:hover:not(:disabled) { filter:brightness(1.08); }
+:root[data-fin4-theme] .theme-option, :root[data-fin4-theme] .permission-options label { color:var(--text); background:var(--panel2); border-color:var(--line); }
+:root[data-fin4-theme] .role-row, :root[data-fin4-theme] .profile-avatar-editor { background:var(--panel2); border-color:var(--line); }
+:root[data-fin4-theme] .modal-description, :root[data-fin4-theme] .muted { color:var(--muted); }
+.mention-suggestions button { display:flex; align-items:center; gap:9px; }
+.mention-avatar { width:27px; height:27px; font-size:9px; }
