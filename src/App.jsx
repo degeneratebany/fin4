@@ -194,8 +194,29 @@ export default function App() {
     setBusy(true);
     try {
       if (modal === 'createServer') {
-        const { data, error } = await supabase.from('servers').insert({ name: value, owner_id: currentUser.id }).select('id,name,owner_id,invite_code,created_at').single();
-        if (error) throw error;
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.getSession();
+
+  console.log('FIN4 AUTH DEBUG:', {
+    sessionError,
+    hasSession: !!sessionData.session,
+    userId: sessionData.session?.user?.id,
+    tokenRole: sessionData.session?.access_token
+      ? JSON.parse(atob(sessionData.session.access_token.split('.')[1])).role
+      : null,
+    tokenUserId: sessionData.session?.access_token
+      ? JSON.parse(atob(sessionData.session.access_token.split('.')[1])).sub
+      : null
+  });
+
+  const { data, error } = await supabase.from('servers')
+    .insert({ name: value, owner_id: currentUser.id })
+    .select('id,name,owner_id,invite_code,created_at')
+    .single();
+
+  console.log('FIN4 CREATE SERVER RESULT:', { data, error });
+
+  if (error) throw error;
         const { error: channelError } = await supabase.from('channels').insert({ server_id: data.id, name: 'общий' });
         if (channelError) {
           await supabase.from('servers').delete().eq('id', data.id);
