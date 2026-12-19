@@ -1,3 +1,4 @@
+-- DEPRECATED REFERENCE: this historical upgrade may not match the live schema. In particular, verify messages.sender_id. Do not run blindly.
 -- FIN4: обновление политик безопасности и приглашений.
 -- Запусти целиком в Supabase SQL Editor ОДИН РАЗ.
 -- Существующие таблицы и данные не удаляются.

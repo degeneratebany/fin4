@@ -1,41 +1,55 @@
-# fin4
+# FIN4
 
-A Discord-inspired chat app built with React, Vite and Supabase.
+FIN4 is a community chat application built with React, Vite and Supabase.
 
-## Configure
+## Requirements
 
-Create `.env` from `.env.example` and set:
+- Node.js 20 or newer
+- A Supabase project
 
-- `VITE_SUPABASE_URL`: your Supabase project URL
-- `VITE_SUPABASE_ANON_KEY`: your Supabase Publishable key (or legacy anon key)
+## Local setup
 
-Never put a `service_role` or `sb_secret` key in this project.
+1. Install dependencies:
 
-## Run locally
+   ```bash
+   npm install
+   ```
 
-```bash
-npm install
-npm run dev
-```
+2. Copy `.env.example` to `.env` and set the public client values:
 
-## Deploy
+   ```env
+   VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+   VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+   ```
 
-Push the project files to the GitHub repository connected to Vercel. Keep the Vercel root directory empty. Set the two environment variables above for Production and redeploy.
+3. Start the development server:
 
-## Existing database repair
+   ```bash
+   npm run dev
+   ```
 
-This project uses the existing database schema, including `messages.sender_id` (not `messages.user_id`). Run `supabase/repair.sql` once in Supabase SQL Editor before deploying this version. It adds the owner policies required for server/channel management, message policies using `sender_id`, profile update permission, and the invite-join RPC. It does not drop tables or delete existing rows.
+Never put a Supabase `sb_secret` or legacy `service_role` key in the browser app, `.env` used by Vite, or Vercel's `VITE_` variables.
 
-## Features
+## Deployment
+
+Deploy the repository root with Vercel. Keep the Root Directory setting empty. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for Production, then redeploy.
+
+## Database safety
+
+This project is connected to an existing Supabase database. Do not run `schema.sql`, `upgrade.sql`, or `repair.sql` blindly against it. Some SQL files are historical setup/reference files and may not exactly match the live database. Review every proposed migration against the current schema and RLS policies, and make a database backup before applying changes.
+
+The live messages table uses `sender_id` as the author column. Do not replace it with `user_id`.
+
+## Current features
 
 - Email/password sign-up and sign-in
 - Server creation, renaming and deletion
 - Channel creation, renaming and deletion
 - Invite-code joining and invite-link copying
-- Realtime chat using `messages.sender_id`
+- Realtime text chat
 - Editing and deleting your own messages
-- Member list and profile display-name editing
-- Message search within the active channel
-- Responsive dark interface with custom dialogs and clear operation feedback
+- Member list and profile display-name display
+- Message search in the active channel
+- Responsive dark interface
 
-Some advanced features (file uploads, voice/video calls, direct messages, moderation roles) are not included yet.
+File uploads, direct messages, moderation roles, voice/video calls and profile-image upload are not implemented yet.

@@ -1,3 +1,4 @@
+-- REVIEW BEFORE USE: compare every policy/function below with the live Supabase database before running. Do not run blindly on production.
 -- FIN4 repair for the EXISTING schema.
 -- Confirmed columns: messages.sender_id (NOT user_id).
 -- Run once in Supabase SQL Editor. Does not drop tables or delete existing data.

@@ -1,3 +1,4 @@
+-- REFERENCE ONLY: initial schema snapshot. Do not run on the existing production database without review.
 -- fin4 schema for a fresh Supabase project.
 -- If you already ran the earlier SQL from the chat, do NOT run this file.
 -- This file is a reference for a clean install; the existing project already has these tables.
